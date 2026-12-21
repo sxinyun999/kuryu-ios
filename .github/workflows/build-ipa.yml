@@ -1,0 +1,48 @@
+name: Build unsigned ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack source
+        run: |
+          unzip -q lxsrc.zip -d .
+          ls -a
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install npm deps
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Pod install
+        working-directory: ios
+        run: pod install --repo-update
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -workspace LxMusicMobile.xcworkspace -scheme LxMusicMobile -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package ipa
+        run: |
+          mkdir -p out/Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/LxMusicMobile.app out/Payload/
+          cd out
+          zip -qry LxMusicMobile-unsigned.ipa Payload
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LxMusicMobile-unsigned-ipa
+          path: out/LxMusicMobile-unsigned.ipa
+          if-no-files-found: error
